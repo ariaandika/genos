@@ -27,7 +27,7 @@ impl Signalfd {
 }
 
 fn signalfd(fd: i32, sigset: &Sigset, flags: Flags) -> Result<i32, Error<arch::sys_signalfd4>> {
-    sys::call_rd!(sys_signalfd4, fd, sigset.as_ref(), flags.0)
+    sys::call_rd!(sys_signalfd4, fd, sigset.as_ref(), size_of::<Sigset>(), flags.0)
 }
 
 // ===== Siginfo =====
