@@ -1,8 +1,6 @@
 use core::fmt;
 use core::num::NonZeroI16;
 
-use crate::sys::SysRaw;
-
 // ===== ErrCode =====
 
 /// Error Code.
@@ -18,14 +16,16 @@ impl ErrCode {
         unsafe { Self(NonZeroI16::new_unchecked(code)) }
     }
 
-    pub(crate) const fn from_sys(code: SysRaw) -> Option<Self> {
-        if code >= 0 { None } else { unsafe { Some(Self(NonZeroI16::new_unchecked(code as _))) } }
-    }
-
     /// Returns the raw error code.
     #[inline]
     pub const fn code(self) -> i32 {
-        self.0.get().wrapping_neg() as i32
+        // SAFETY: `self.0` is always negative non-zero
+        unsafe { self.0.get().unchecked_neg() as i32 }
+    }
+
+    #[inline]
+    pub(crate) fn neg_code(self) -> i16 {
+        self.0.get()
     }
 
     /// Returns `true` if error code is `EINTR`.

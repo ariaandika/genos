@@ -1,8 +1,8 @@
 //! [`clone`] associated types.
 use core::ffi::c_void;
 
-use crate::flags;
-use crate::sys::{Error, SysId, arch};
+use crate::sys::Error;
+use crate::{arch, flags, sys};
 
 /// Create a child process (`clone(2)`).
 ///
@@ -47,7 +47,7 @@ pub unsafe fn clone(
             lateout("r11") _,
             options(nostack),
         );
-        Error::from_raw(ret)
+        sys::systores(ret)
     }
 }
 
@@ -85,7 +85,7 @@ pub unsafe fn clone3(args: *const CloneArgs, size: usize) -> Result<(), Error<ar
             lateout("r11") _,
             options(nostack),
         );
-        Error::from_raw(ret)
+        sys::systores(ret)
     }
 }
 

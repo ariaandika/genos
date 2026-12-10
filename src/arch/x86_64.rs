@@ -1,16 +1,56 @@
 //! Architecture specific value.
 #![expect(non_camel_case_types, missing_debug_implementations)]
-use crate::sys::{SysId, SysRaw};
+use core::{ffi, marker};
+
+// ===== syscall ffi types =====
+
+/// Systemcall result (`syscall(2)`).
+pub type SysRaw = ffi::c_long;
+
+/// Systemcall number (`syscall(2)`).
+pub type SysNo = ffi::c_long;
+
+// ===== syscall entry =====
 
 macro_rules! defv2 {
-    ($($no:literal $abi:tt $name:ident $entryp:ident $($alias:ident)?)*) => {$(
+    ($($no:literal $abi:tt $name:ident $entryp:ident)*) => {
+        $(
         #[doc = concat!(" `", stringify!($name), "`")]
-        pub struct $entryp(());
+        #[derive(Clone, Copy)]
+        pub struct $entryp;
+        impl $entryp {
+            /// Systemcall number.
+            pub const NO: SysNo = $no;
+        }
         impl SysId for $entryp {
-            const NO: crate::sys::SysRaw = $no;
             const NAME: &str = stringify!($name);
         }
-    )*};
+        impl From<marker::PhantomData<$entryp>> for SysEntry {
+            #[inline]
+            fn from(_: marker::PhantomData<$entryp>) -> SysEntry {
+                SysEntry::$entryp
+            }
+        }
+        )*
+
+        #[derive(Clone, Copy)]
+        pub(crate) enum SysEntry {
+            $($entryp),*
+        }
+        impl SysEntry {
+            pub(crate) const fn name(&self) -> &'static str {
+                match self {
+                    $(Self::$entryp => $entryp::NAME),*
+                }
+            }
+        }
+    };
+}
+
+/// Systemcall identifier.
+pub trait SysId {
+    /// Systemcall name.
+    const NAME: &str;
 }
 
 // arch/x86/entry/syscalls/syscall_64.tbl
@@ -87,7 +127,7 @@ defv2! {
 }
 
 #[inline(always)]
-pub(crate) unsafe fn call1_noret(nr: SysRaw, a1: i32) -> ! {
+pub(crate) unsafe fn call1_noret(nr: SysNo, a1: i32) -> ! {
     // [ud2]: <https://doc.rust-lang.org/reference/inline-assembly.html#r-asm.options.supported-options.noreturn>
     unsafe {
         core::arch::asm!(
@@ -208,8 +248,10 @@ pub unsafe fn wrgsbase(value: u64) {
     };
 }
 
+/// Private implementation.
+#[doc(hidden)]
 macro_rules! call_impl {
-    ($nr:ident, [$($flags:ident),*], |$ret_v:ident$(: $ret_ty:ty)?| $map:expr
+    ($nr:ident, [$($flags:ident),*], <$ret_ty:ty>
      $(, $a1:expr
      $(, $a2:expr
      $(, $a3:expr
@@ -218,11 +260,10 @@ macro_rules! call_impl {
      $(, $a6:expr
      )?)?)?)?)?)?
     ) => { unsafe {
-        use crate::sys;
-        let $ret_v $(: $ret_ty)?;
+        let ret: $ret_ty;
         core::arch::asm!(
             "syscall",
-            inlateout("rax") <sys::arch::$nr as sys::SysId>::NO => $ret_v,
+            inlateout("rax") crate::arch::$nr::NO => ret,
             $(in("rdi") $a1,
             $(in("rsi") $a2,
             $(in("rdx") $a3,
@@ -234,7 +275,7 @@ macro_rules! call_impl {
             lateout("r11") _,
             options(nostack, preserves_flags $(, $flags)*)
         );
-        $map
+        ret
     } };
 }
 
@@ -242,9 +283,11 @@ macro_rules! call_impl {
 ///
 /// This is simple, function like macro, where the 1st argument is the syscall identifier, and the
 /// rest is the syscall arguments.
+///
+/// Returns [`SysRaw`].
 macro_rules! call {
     ($nr:ident $($tt:tt)*) => {
-        sys::call_impl!($nr, [], |ret|sys::Error::<sys::arch::$nr>::from_raw(ret) $($tt)*)
+        crate::arch::call_impl!($nr, [], <crate::arch::SysRaw> $($tt)*)
     };
 }
 
@@ -253,24 +296,25 @@ macro_rules! call {
 /// This is simple, function like macro, where the 1st argument is the syscall identifier, and the
 /// rest is the syscall arguments.
 ///
-/// In contrast with [`call!`], this syscall should not mutate userspace memory.
+/// In contrast with [`call_raw!`], this syscall should not mutate userspace memory.
+///
+/// Returns [`SysRaw`].
 macro_rules! call_rd {
     ($nr:ident $($tt:tt)*) => {
-        sys::call_impl!($nr, [readonly], |ret|sys::Error::<sys::arch::$nr>::from_raw(ret) $($tt)*)
+        crate::arch::call_impl!($nr, [readonly], <crate::arch::SysRaw> $($tt)*)
     };
 }
 
 /// Perform a syscall.
 ///
-/// This is simple, function like macro, where the 1st argument is the syscall identifier, and the
-/// rest is the syscall arguments.
-macro_rules! call_rd_raw {
+/// Same as [`call_rd!`], but this returns `*mut c_void`.
+macro_rules! call_rd_to_ptr {
     ($nr:ident $($tt:tt)*) => {
-        sys::call_impl!($nr, [readonly], |ret:sys::SysRaw|ret $($tt)*)
+        crate::arch::call_impl!($nr, [readonly], <*mut core::ffi::c_void> $($tt)*)
     };
 }
 
 pub(crate) use call;
 pub(crate) use call_impl;
 pub(crate) use call_rd;
-pub(crate) use call_rd_raw;
+pub(crate) use call_rd_to_ptr;

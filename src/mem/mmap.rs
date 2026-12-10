@@ -3,9 +3,7 @@ use core::ffi::c_void;
 use core::ptr::NonNull;
 
 use crate::fd::AsFd;
-use crate::ffi::Off;
-use crate::sys::{Error, arch};
-use crate::{flags, sys};
+use crate::{arch, ffi, flags, sys};
 
 // ===== mmap =====
 
@@ -17,8 +15,8 @@ pub fn mmap<Fd: AsFd + ?Sized>(
     prot: Prot,
     flags: Flags,
     fd: &Fd,
-    offset: Off,
-) -> Result<NonNull<c_void>, Error<arch::sys_mmap>> {
+    offset: ffi::Off,
+) -> Result<NonNull<c_void>, sys::Error<arch::sys_mmap>> {
     mmap_raw(addr, length, prot, flags, fd.as_raw_fd(), offset)
 }
 
@@ -31,7 +29,7 @@ pub fn mmap_anon(
     length: usize,
     prot: Prot,
     flags: Flags,
-) -> Result<NonNull<c_void>, Error<arch::sys_mmap>> {
+) -> Result<NonNull<c_void>, sys::Error<arch::sys_mmap>> {
     mmap_raw(addr, length, prot, flags, -1, 0)
 }
 
@@ -41,9 +39,9 @@ fn mmap_raw(
     prot: Prot,
     flags: Flags,
     fd: i32,
-    offset: Off,
-) -> Result<NonNull<c_void>, Error<arch::sys_mmap>> {
-    sys::call_rd!(sys_mmap, addr, length, prot.0, flags.0, fd, offset)
+    offset: ffi::Off,
+) -> Result<NonNull<c_void>, sys::Error<arch::sys_mmap>> {
+    sys::ptrtores(arch::call_rd_to_ptr!(sys_mmap, addr, length, prot.0, flags.0, fd, offset))
 }
 
 /// Set protection on a region of memory (`mprotect(2)`).
@@ -52,13 +50,13 @@ pub fn mprotect(
     addr: *mut c_void,
     size: usize,
     prot: Prot,
-) -> Result<(), Error<arch::sys_mprotect>> {
+) -> Result<(), sys::Error<arch::sys_mprotect>> {
     sys::call_rd!(sys_mprotect, addr, size, prot.0)
 }
 
 /// Unmap files or devices from memory (`munmap(2)`).
 #[inline]
-pub fn munmap(addr: *mut c_void, length: usize) -> Result<(), Error<arch::sys_munmap>> {
+pub fn munmap(addr: *mut c_void, length: usize) -> Result<(), sys::Error<arch::sys_munmap>> {
     sys::call_rd!(sys_munmap, addr, length)
 }
 

@@ -1,8 +1,7 @@
 use core::ffi::c_void;
-use core::mem;
 use core::ptr::NonNull;
 
-use crate::sys;
+use crate::arch;
 
 /// Sets the end of the data segment to given value (`brk(2)`).
 ///
@@ -10,7 +9,7 @@ use crate::sys;
 /// implementation.
 #[inline]
 pub fn brk(addr: *mut c_void) -> NonNull<c_void> {
-    let res = sys::call_rd_raw!(sys_brk, addr);
-    // SAFETY: `sys_brk` never returns zero
-    unsafe { mem::transmute(res) }
+    let ptr = arch::call_rd_to_ptr!(sys_brk, addr);
+    // SAFETY: `sys_brk` never returns null
+    unsafe { NonNull::new_unchecked(ptr) }
 }
