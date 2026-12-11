@@ -34,6 +34,11 @@
 //! - [`elf`], Executable and Linkable Format (ELF)
 //! - [`mod@env`], Argument and Environment variables
 #![no_std]
+#![cfg_attr(
+    feature = "nightly",
+    feature(pattern_types, pattern_type_macro, structural_match),
+    expect(internal_features)
+)]
 #![warn(
     // quality of API
     missing_docs,
@@ -50,6 +55,8 @@
     clippy::unwrap_used,
 )]
 #![allow(clippy::module_inception, clippy::new_without_default, clippy::len_without_is_empty)]
+
+mod num;
 
 pub mod arch;
 pub mod sys;

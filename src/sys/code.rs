@@ -1,30 +1,37 @@
 use core::fmt;
-use core::num::NonZeroI16;
+
+use crate::num::NegativeI16;
 
 // ===== ErrCode =====
 
 /// Error Code.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct ErrCode(NonZeroI16);
+#[repr(transparent)]
+pub struct ErrCode(NegativeI16);
 
 impl ErrCode {
     /// # Safety
     ///
     /// `code < 0`.
     pub(crate) const unsafe fn new(code: i16) -> Self {
+        // SAFETY: caller guarantee that code is negative
+        Self(unsafe { NegativeI16::new_unchecked(code) })
+    }
+
+    const fn new_assert(code: i16) -> Self {
         debug_assert!(code.is_negative());
-        unsafe { Self(NonZeroI16::new_unchecked(code)) }
+        // SAFETY: `code` is negative
+        unsafe { Self::new(code) }
     }
 
     /// Returns the raw error code.
     #[inline]
     pub const fn code(self) -> i32 {
-        // SAFETY: `self.0` is always negative non-zero
-        unsafe { self.0.get().unchecked_neg() as i32 }
+        // SAFETY: `i16` to `i32` never result in `i32::MIN`, so no overflow
+        unsafe { i32::unchecked_neg(self.neg_code() as _) }
     }
 
-    #[inline]
-    pub(crate) fn neg_code(self) -> i16 {
+    pub(crate) const fn neg_code(self) -> i16 {
         self.0.get()
     }
 
@@ -55,12 +62,12 @@ macro_rules! def_errno {
     ($($vis:vis const $name:ident: $ty:ty = $val:expr;)*) => {
         impl ErrCode {$(
             #[doc = concat!(" `", stringify!($name), "`")]
-            $vis const $name: $ty = Self(NonZeroI16::new($val).unwrap().wrapping_neg());
+            $vis const $name: $ty = Self::new_assert(-$val);
         )*}
         impl ErrCode {
             pub(crate) const fn name(&self) -> Option<&'static str> {
-                match self.code() {
-                    $($val => Some(stringify!($name)),)*
+                match self.neg_code() {
+                    $(-$val => Some(stringify!($name)),)*
                     _ => None,
                 }
             }

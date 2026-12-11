@@ -50,7 +50,8 @@ impl FromRawFd for RawFd {
 impl FromRawFd for OwnedFd {
     #[inline]
     unsafe fn from_raw_fd(fd: RawFd) -> Self {
-        Self::from_raw(fd)
+        // SAFETY: caller guarantee valid fd pattern
+        unsafe { Self::new_unchecked(fd) }
     }
 }
 
