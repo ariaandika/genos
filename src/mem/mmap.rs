@@ -22,7 +22,7 @@ pub fn mmap<Fd: AsFd + ?Sized>(
 
 /// Map files or devices into memory (`mmap(2)`).
 ///
-/// Same as [`mmap`] but without the `fd` and `offset` argument.
+/// Same as [`mmap`], but with `fd` and `offset` arguments set to `-1` and `0` respectively.
 #[inline]
 pub fn mmap_anon(
     addr: *mut c_void,
@@ -55,8 +55,13 @@ pub fn mprotect(
 }
 
 /// Unmap files or devices from memory (`munmap(2)`).
+///
+/// # Safety
+///
+/// It is *immediate* language UB for a deallocation to invalidate any outstanding references, smart
+/// pointers, etc. See [`Allocator::deallocate`][core::alloc::Allocator::deallocate]
 #[inline]
-pub fn munmap(addr: *mut c_void, length: usize) -> Result<(), sys::Error<arch::sys_munmap>> {
+pub unsafe fn munmap(addr: *mut c_void, length: usize) -> Result<(), sys::Error<arch::sys_munmap>> {
     sys::call_rd!(sys_munmap, addr, length)
 }
 
